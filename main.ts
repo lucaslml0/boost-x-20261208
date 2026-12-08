@@ -11,15 +11,30 @@
 // Run it the way the grader does:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
+const source = join(BOT_DIR, 'POSTS.json');
+// The hand-in is only valid when POSTS.json names 1 to 4 posts, all from one
+// X account, so check the shape before copying it over: a bad list fails the
+// entry before it is scored, and a clear error here beats a silent bad copy.
+const listed = JSON.parse(readFileSync(source, 'utf8')) as { posts?: unknown };
+if (!Array.isArray(listed.posts) || listed.posts.length < 1 || listed.posts.length > 4) {
+  console.error('POSTS.json must name 1 to 4 posts');
+  process.exit(1);
+}
+for (const address of listed.posts) {
+  if (typeof address !== 'string' || !/^https:\/\/(x|twitter)\.com\/[^/]+\/status\/\d+$/.test(address)) {
+    console.error(`POSTS.json holds a post address that is not an X status URL: ${address}`);
+    process.exit(1);
+  }
+}
 try {
-  copyFileSync(join(BOT_DIR, 'POSTS.json'), join(OUTPUT_DIR, 'POSTS.json'));
+  copyFileSync(source, join(OUTPUT_DIR, 'POSTS.json'));
 } catch (err) {
   console.error(`POSTS.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
   process.exit(1);
